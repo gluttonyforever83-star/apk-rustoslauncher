@@ -1,0 +1,34 @@
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
+android {
+    namespace 'com.rustos.launcher'
+    compileSdk 34
+    defaultConfig { applicationId 'com.rustos.launcher'; minSdk 26; targetSdk 34; versionCode 8; versionName '0.8-rust' }
+    // общий debug-ключ, чтобы сборки ставились поверх друг друга (не для релиза)
+    signingConfigs { debug { storeFile file('debug.keystore'); storePassword 'android'; keyAlias 'd'; keyPassword 'android' } }
+    flavorDimensions 'audience'
+    productFlavors {
+        user { dimension 'audience'; manifestPlaceholders = [appLabel: 'RustOS'] }
+        dev { dimension 'audience'; applicationIdSuffix '.dev'; manifestPlaceholders = [appLabel: 'RustOS Dev'] }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = '17' }
+}
+
+
+// Build the native Rust core for the Android ABIs distributed by this project.
+// Requires Rust + cargo-ndk and an installed Android NDK (configured in CI below).
+def rustManifest = file("../rust-core/Cargo.toml")
+def rustOutput = file("src/main/jniLibs")
+tasks.register("buildRustCore", Exec) {
+    inputs.file(rustManifest)
+    inputs.dir("../rust-core/src")
+    outputs.dir(rustOutput)
+    workingDir projectDir.parentFile
+    commandLine "cargo", "ndk",
+        "-t", "armeabi-v7a",
+        "-t", "arm64-v8a",
+        "-t", "x86_64",
+        "-o", rustOutput.absolutePath,
+        "build", "--manifest-path", rustManifest.absolutePath, "--release"
+}
+tasks.named("preBuild").configure { dependsOn("buildRustCore") }
